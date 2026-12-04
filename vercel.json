@@ -8,14 +8,6 @@
     "api/index.js": {
       "includeFiles": "{server/src/**,shared/**}",
       "maxDuration": 60
-    },
-    "api/[...path].js": {
-      "includeFiles": "{server/src/**,shared/**}",
-      "maxDuration": 60
-    },
-    "api/[[...path]].js": {
-      "includeFiles": "{server/src/**,shared/**}",
-      "maxDuration": 60
     }
   },
   "rewrites": [
