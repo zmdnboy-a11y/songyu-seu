@@ -1,6 +1,8 @@
 import { getDb, nowIso, withTransaction } from "./db.js";
 import { loadAnswers } from "./helpers.js";
-import { runMatching } from "./match.js";
+import { collectEligiblePairs, runMatching } from "./match.js";
+import { suggestPreferredPairs } from "./ai-match.js";
+import { aiConfigured } from "./ai.js";
 import { sendMail } from "./mail.js";
 
 export async function gatherParticipants(sessionId) {
@@ -29,7 +31,14 @@ export async function gatherParticipants(sessionId) {
   return participants;
 }
 
-export async function runSessionMatch(sessionId, { actorId = null, auto = false, threshold = 50 } = {}) {
+/**
+ * @param {number} sessionId
+ * @param {{ actorId?: number|null, auto?: boolean, threshold?: number, mode?: 'deterministic'|'ai_assisted' }} opts
+ */
+export async function runSessionMatch(
+  sessionId,
+  { actorId = null, auto = false, threshold = 50, mode = "deterministic" } = {},
+) {
   const db = await getDb();
   const session = await db.prepare(`SELECT * FROM sessions WHERE id = ?`).get(sessionId);
   if (!session) throw Object.assign(new Error("场次不存在"), { status: 404 });
@@ -38,8 +47,42 @@ export async function runSessionMatch(sessionId, { actorId = null, auto = false,
     throw Object.assign(new Error("本场已经揭晓，不能重复匹配"), { status: 400 });
   }
 
+  const requestedMode = mode === "ai_assisted" ? "ai_assisted" : "deterministic";
+  let effectiveMode = "deterministic";
+  let aiMeta = { usedAi: false, fallbackReason: null, model: null };
+
   const participants = await gatherParticipants(sessionId);
-  const result = runMatching(participants, { threshold });
+  let preferredPairs = null;
+
+  if (requestedMode === "ai_assisted") {
+    if (!aiConfigured()) {
+      aiMeta.fallbackReason = "未配置 OPENAI_API_KEY，已回退到确定性匹配";
+    } else {
+      const { people, pairs } = collectEligiblePairs(participants, { threshold });
+      void people;
+      const suggestion = await suggestPreferredPairs(participants, pairs, {
+        sessionId,
+        actorId,
+        sessionTitle: session.title,
+      });
+      aiMeta = {
+        usedAi: suggestion.usedAi,
+        fallbackReason: suggestion.fallbackReason,
+        model: suggestion.model || null,
+      };
+      if (suggestion.preferredPairs) {
+        preferredPairs = suggestion.preferredPairs;
+        effectiveMode = "ai_assisted";
+      } else if (!suggestion.fallbackReason) {
+        effectiveMode = "ai_assisted";
+      }
+    }
+  }
+
+  const result = runMatching(participants, {
+    threshold,
+    preferredPairs: preferredPairs || undefined,
+  });
   const ts = nowIso();
 
   await withTransaction(db, async (tx) => {
@@ -85,5 +128,8 @@ export async function runSessionMatch(sessionId, { actorId = null, auto = false,
     pairCount: result.pairCount,
     unmatchedCount: result.unmatchedCount,
     threshold: result.threshold,
+    requestedMode,
+    mode: effectiveMode,
+    ai: aiMeta,
   };
 }

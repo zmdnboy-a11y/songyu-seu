@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { Disclaimer, ErrorText, Field, Modal } from "../components/Ui";
@@ -26,12 +26,18 @@ function domainHint(config: ReturnType<typeof useAuth>["config"]) {
 export function Login() {
   const { refresh, config } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [agreeOpen, setAgreeOpen] = useState(false);
+
+  const safeNext = (() => {
+    const raw = searchParams.get("next") || "";
+    return raw.startsWith("/app") ? raw : "/app";
+  })();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,7 +50,7 @@ export function Login() {
     try {
       await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password, agreed: true }) });
       await refresh();
-      navigate("/app");
+      navigate(safeNext);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "登录失败");
     } finally {

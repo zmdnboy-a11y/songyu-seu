@@ -67,6 +67,12 @@ export const config = {
     organizerPassword: process.env.DEMO_ORGANIZER_PASSWORD || "",
     userPassword: process.env.DEMO_USER_PASSWORD || "",
   },
+  ai: {
+    // OpenAI-compatible Chat Completions. Never hardcode secrets.
+    apiKey: process.env.OPENAI_API_KEY || "",
+    baseUrl: (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, ""),
+    model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+  },
   clientDist: path.join(ROOT, "client/dist"),
 };
 

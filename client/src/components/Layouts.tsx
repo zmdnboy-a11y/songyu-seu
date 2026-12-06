@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Home, Mail, ScrollText, UserRound, Shield, LogOut, MessageSquareWarning } from "lucide-react";
 import { Logo } from "./Logo";
 import { DevBanner, Disclaimer, Modal } from "./Ui";
@@ -38,6 +38,9 @@ export function PublicLayout() {
             <Link to="/terms">用户协议</Link>
             <Link to="/privacy">隐私声明</Link>
             <Link to="/login">登录</Link>
+            <Link to="/app/org" className="text-[#cfc6b6] hover:text-[#f3eee4]">
+              组织者
+            </Link>
           </div>
           <p className="text-xs text-[#9aa0b8]">© {new Date().getFullYear()} 松遇 · 学生团队</p>
         </div>
@@ -56,13 +59,15 @@ const nav = [
 export function AppLayout() {
   const { user, config, logout, loading } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [outOpen, setOutOpen] = useState(false);
 
   if (loading) {
     return <div className="paper-bg flex min-h-screen items-center justify-center text-stone">加载中…</div>;
   }
   if (!user) {
-    navigate("/login", { replace: true });
+    const next = encodeURIComponent(location.pathname + location.search);
+    navigate(`/login?next=${next}`, { replace: true });
     return null;
   }
 

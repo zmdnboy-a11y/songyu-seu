@@ -4,6 +4,8 @@ import { requireOrganizer, asyncHandler } from "../middleware.js";
 import { serializeSession, activeSignupCount } from "../helpers.js";
 import { runSessionMatch } from "../run-session.js";
 import { maybeAdvanceSessions } from "../scheduler.js";
+import { aiPublicStatus } from "../ai.js";
+import { QUESTIONS } from "../../../shared/questions.js";
 
 const router = Router();
 router.use(requireOrganizer);
@@ -40,6 +42,46 @@ function readSessionBody(body) {
     gradeFilter: body.gradeFilter ? String(body.gradeFilter) : null,
   };
 }
+
+router.get("/ai-status", asyncHandler(async (_req, res) => {
+  res.json(aiPublicStatus());
+}));
+
+router.get("/stats", asyncHandler(async (_req, res) => {
+  await maybeAdvanceSessions();
+  const db = await getDb();
+  const users = await db.prepare(`SELECT COUNT(*) AS n FROM users WHERE deleted_at IS NULL AND role = 'user'`).get();
+  const organizers = await db.prepare(`SELECT COUNT(*) AS n FROM users WHERE deleted_at IS NULL AND role = 'organizer'`).get();
+  const signups = await db.prepare(`SELECT COUNT(*) AS n FROM session_signups WHERE left_at IS NULL`).get();
+  const openSessions = await db.prepare(`SELECT COUNT(*) AS n FROM sessions WHERE status = 'open'`).get();
+  const published = await db.prepare(`SELECT COUNT(*) AS n FROM sessions WHERE status = 'published'`).get();
+  const pairs = await db
+    .prepare(`SELECT COUNT(DISTINCT pair_key) AS n FROM match_results WHERE pair_key IS NOT NULL`)
+    .get();
+  const openReports = await db.prepare(`SELECT COUNT(*) AS n FROM reports WHERE status = 'open'`).get();
+  let aiCalls = { n: 0 };
+  let aiCost = { n: 0 };
+  try {
+    aiCalls = await db.prepare(`SELECT COUNT(*) AS n FROM ai_usage`).get();
+    aiCost = await db.prepare(`SELECT COALESCE(SUM(estimated_cost_usd), 0) AS n FROM ai_usage`).get();
+  } catch (err) {
+    console.warn("org stats ai_usage skipped:", err?.message || err);
+  }
+  res.json({
+    counts: {
+      users: Number(users?.n || 0),
+      organizers: Number(organizers?.n || 0),
+      activeSignups: Number(signups?.n || 0),
+      openSessions: Number(openSessions?.n || 0),
+      publishedSessions: Number(published?.n || 0),
+      matchedPairs: Number(pairs?.n || 0),
+      openReports: Number(openReports?.n || 0),
+      aiCalls: Number(aiCalls?.n || 0),
+      aiEstimatedCostUsd: Number(aiCost?.n || 0),
+    },
+    ai: aiPublicStatus(),
+  });
+}));
 
 router.get("/sessions", asyncHandler(async (_req, res) => {
   await maybeAdvanceSessions();
@@ -86,6 +128,87 @@ router.post("/sessions", asyncHandler(async (req, res) => {
   }
 }));
 
+router.get("/registrations", asyncHandler(async (req, res) => {
+  await maybeAdvanceSessions();
+  const db = await getDb();
+  const sessionId = req.query.sessionId ? Number(req.query.sessionId) : null;
+  const q = String(req.query.q || "").trim().toLowerCase();
+  const campus = String(req.query.campus || "").trim();
+  const grade = String(req.query.grade || "").trim();
+  const survey = String(req.query.survey || "").trim(); // complete | incomplete | ''
+
+  let sql = `
+    SELECT s.session_id, s.joined_at, s.left_at,
+           u.id AS user_id, u.nickname, u.grade, u.campus, u.major,
+           sess.title AS session_title, sess.status AS session_status,
+           (SELECT COUNT(*) FROM survey_answers sa WHERE sa.user_id = u.id) AS answer_count
+    FROM session_signups s
+    JOIN users u ON u.id = s.user_id
+    JOIN sessions sess ON sess.id = s.session_id
+    WHERE s.left_at IS NULL AND u.deleted_at IS NULL
+  `;
+  const params = [];
+  if (sessionId) {
+    sql += ` AND s.session_id = ?`;
+    params.push(sessionId);
+  }
+  if (campus) {
+    sql += ` AND u.campus = ?`;
+    params.push(campus);
+  }
+  if (grade) {
+    sql += ` AND u.grade = ?`;
+    params.push(grade);
+  }
+  sql += ` ORDER BY s.joined_at DESC LIMIT 500`;
+  const rows = await db.prepare(sql).all(...params);
+
+  const totalQuestions = QUESTIONS.length;
+  let registrations = rows.map((r) => {
+    const answerCount = Number(r.answer_count || 0);
+    const surveyComplete = answerCount >= totalQuestions;
+    return {
+      sessionId: r.session_id,
+      sessionTitle: r.session_title,
+      sessionStatus: r.session_status,
+      nickname: r.nickname,
+      grade: r.grade,
+      campus: r.campus,
+      major: r.major,
+      joinedAt: r.joined_at,
+      answerCount,
+      surveyComplete,
+      surveyLabel: surveyComplete ? "问卷已完成" : `问卷未完成（${answerCount}/${totalQuestions}）`,
+    };
+  });
+
+  if (q) {
+    registrations = registrations.filter((r) =>
+      [r.nickname, r.major, r.campus, r.grade, r.sessionTitle].join(" ").toLowerCase().includes(q),
+    );
+  }
+  if (survey === "complete") registrations = registrations.filter((r) => r.surveyComplete);
+  if (survey === "incomplete") registrations = registrations.filter((r) => !r.surveyComplete);
+
+  const counts = {
+    total: registrations.length,
+    surveyComplete: registrations.filter((r) => r.surveyComplete).length,
+    surveyIncomplete: registrations.filter((r) => !r.surveyComplete).length,
+    byCampus: {},
+    byGrade: {},
+  };
+  for (const r of registrations) {
+    counts.byCampus[r.campus] = (counts.byCampus[r.campus] || 0) + 1;
+    counts.byGrade[r.grade] = (counts.byGrade[r.grade] || 0) + 1;
+  }
+
+  res.json({
+    registrations,
+    counts,
+    note: "组织者可见昵称、年级、校区、专业介绍与问卷完成状态；不含邮箱、联系方式或问卷答案明细。",
+  });
+}));
+
 router.get("/sessions/:id", asyncHandler(async (req, res) => {
   await maybeAdvanceSessions();
   const id = Number(req.params.id);
@@ -95,12 +218,29 @@ router.get("/sessions/:id", asyncHandler(async (req, res) => {
 
   const signups = await db
     .prepare(
-      `SELECT u.id, u.nickname, u.grade, u.campus, u.major, s.joined_at
+      `SELECT u.id, u.nickname, u.grade, u.campus, u.major, s.joined_at,
+              (SELECT COUNT(*) FROM survey_answers sa WHERE sa.user_id = u.id) AS answer_count
        FROM session_signups s JOIN users u ON u.id = s.user_id
        WHERE s.session_id = ? AND s.left_at IS NULL AND u.deleted_at IS NULL
        ORDER BY s.joined_at`,
     )
     .all(id);
+
+  const totalQuestions = QUESTIONS.length;
+  const mappedSignups = signups.map((s) => {
+    const answerCount = Number(s.answer_count || 0);
+    const surveyComplete = answerCount >= totalQuestions;
+    return {
+      nickname: s.nickname,
+      grade: s.grade,
+      campus: s.campus,
+      major: s.major,
+      joinedAt: s.joined_at,
+      answerCount,
+      surveyComplete,
+      surveyLabel: surveyComplete ? "问卷已完成" : `问卷未完成（${answerCount}/${totalQuestions}）`,
+    };
+  });
 
   let overview = null;
   if (row.status === "published") {
@@ -137,17 +277,43 @@ router.get("/sessions/:id", asyncHandler(async (req, res) => {
     };
   }
 
+  let usageRows = [];
+  try {
+    usageRows = await db
+      .prepare(
+        `SELECT id, created_at, purpose, model, prompt_tokens, completion_tokens, total_tokens,
+                estimated_cost_usd, success, error_message
+         FROM ai_usage WHERE session_id = ? ORDER BY id DESC LIMIT 20`,
+      )
+      .all(id);
+  } catch (err) {
+    console.warn("org session ai_usage skipped:", err?.message || err);
+  }
+
   res.json({
     session: await serializeSession(row),
     signupCount: await activeSignupCount(id),
-    signups: signups.map((s) => ({
-      nickname: s.nickname,
-      grade: s.grade,
-      campus: s.campus,
-      major: s.major,
-      joinedAt: s.joined_at,
-    })),
+    signupStats: {
+      total: mappedSignups.length,
+      surveyComplete: mappedSignups.filter((s) => s.surveyComplete).length,
+      surveyIncomplete: mappedSignups.filter((s) => !s.surveyComplete).length,
+    },
+    signups: mappedSignups,
     overview,
+    aiStatus: aiPublicStatus(),
+    recentAiUsage: usageRows.map((u) => ({
+      id: u.id,
+      createdAt: u.created_at,
+      purpose: u.purpose,
+      model: u.model,
+      promptTokens: u.prompt_tokens,
+      completionTokens: u.completion_tokens,
+      totalTokens: u.total_tokens,
+      estimatedCostUsd: u.estimated_cost_usd,
+      success: Boolean(u.success),
+      statusLabel: u.success ? "成功" : "失败",
+      errorMessage: u.error_message,
+    })),
   });
 }));
 
@@ -210,11 +376,131 @@ router.post("/sessions/:id/match", asyncHandler(async (req, res) => {
   try {
     await maybeAdvanceSessions();
     const id = Number(req.params.id);
-    const out = await runSessionMatch(id, { actorId: req.user.id, auto: false });
-    res.json({ ok: true, ...out, message: "匹配已完成并揭晓。参与者可查看结果信。" });
+    const mode = req.body?.mode === "ai_assisted" ? "ai_assisted" : "deterministic";
+    const out = await runSessionMatch(id, { actorId: req.user.id, auto: false, mode });
+    const modeLabel = out.mode === "ai_assisted" ? "AI 辅助匹配" : "确定性匹配";
+    let message = `匹配已完成并揭晓（${modeLabel}）。参与者可查看结果信。`;
+    if (out.ai?.fallbackReason) message += ` 说明：${out.ai.fallbackReason}`;
+    res.json({ ok: true, ...out, message });
   } catch (err) {
     res.status(err.status || 400).json({ error: err.message });
   }
+}));
+
+router.get("/usage", asyncHandler(async (req, res) => {
+  const db = await getDb();
+  const sessionId = req.query.sessionId ? Number(req.query.sessionId) : null;
+  const params = [];
+  let where = "";
+  if (sessionId) {
+    where = "WHERE session_id = ?";
+    params.push(sessionId);
+  }
+
+  let rows = [];
+  try {
+    rows = await db
+      .prepare(
+        `SELECT id, created_at, session_id, actor_id, purpose, provider, model,
+                prompt_tokens, completion_tokens, total_tokens, estimated_cost_usd,
+                success, error_message, request_id
+         FROM ai_usage ${where}
+         ORDER BY id DESC LIMIT 200`,
+      )
+      .all(...params);
+  } catch (err) {
+    console.warn("org usage ai_usage skipped:", err?.message || err);
+    return res.json({
+      ai: aiPublicStatus(),
+      costNote: "费用为按公开价目估算（美元），仅供参考，以服务商账单为准。",
+      tableReady: false,
+      note: "用量表尚未在数据库中创建（或当前数据库角色无建表权限）。匹配功能不受影响。",
+      totals: { calls: 0, success: 0, failed: 0, totalTokens: 0, estimatedCostUsd: 0 },
+      byDay: [],
+      bySession: [],
+      calls: [],
+    });
+  }
+
+  const byDayMap = {};
+  const bySessionMap = {};
+  let totalCost = 0;
+  let totalTokens = 0;
+  let successCount = 0;
+  let failCount = 0;
+
+  for (const r of rows) {
+    const day = String(r.created_at || "").slice(0, 10) || "unknown";
+    byDayMap[day] ??= { day, calls: 0, success: 0, failed: 0, promptTokens: 0, completionTokens: 0, estimatedCostUsd: 0 };
+    byDayMap[day].calls += 1;
+    byDayMap[day].promptTokens += Number(r.prompt_tokens || 0);
+    byDayMap[day].completionTokens += Number(r.completion_tokens || 0);
+    byDayMap[day].estimatedCostUsd += Number(r.estimated_cost_usd || 0);
+    if (r.success) byDayMap[day].success += 1;
+    else byDayMap[day].failed += 1;
+
+    const sid = r.session_id == null ? "none" : String(r.session_id);
+    bySessionMap[sid] ??= { sessionId: r.session_id, calls: 0, success: 0, failed: 0, estimatedCostUsd: 0, totalTokens: 0 };
+    bySessionMap[sid].calls += 1;
+    bySessionMap[sid].estimatedCostUsd += Number(r.estimated_cost_usd || 0);
+    bySessionMap[sid].totalTokens += Number(r.total_tokens || 0);
+    if (r.success) bySessionMap[sid].success += 1;
+    else bySessionMap[sid].failed += 1;
+
+    totalCost += Number(r.estimated_cost_usd || 0);
+    totalTokens += Number(r.total_tokens || 0);
+    if (r.success) successCount += 1;
+    else failCount += 1;
+  }
+
+  // Attach session titles
+  const sessionIds = [...new Set(rows.map((r) => r.session_id).filter(Boolean))];
+  const titleMap = {};
+  for (const sid of sessionIds) {
+    const s = await db.prepare(`SELECT id, title FROM sessions WHERE id = ?`).get(sid);
+    if (s) titleMap[s.id] = s.title;
+  }
+
+  const bySession = Object.values(bySessionMap).map((s) => ({
+    ...s,
+    sessionTitle: s.sessionId ? titleMap[s.sessionId] || `场次 #${s.sessionId}` : "未关联场次",
+    estimatedCostUsd: Math.round(s.estimatedCostUsd * 1e8) / 1e8,
+  }));
+
+  const byDay = Object.values(byDayMap)
+    .map((d) => ({ ...d, estimatedCostUsd: Math.round(d.estimatedCostUsd * 1e8) / 1e8 }))
+    .sort((a, b) => (a.day < b.day ? 1 : -1));
+
+  res.json({
+    ai: aiPublicStatus(),
+    costNote: "费用为按公开价目估算（美元），仅供参考，以服务商账单为准。",
+    totals: {
+      calls: rows.length,
+      success: successCount,
+      failed: failCount,
+      totalTokens,
+      estimatedCostUsd: Math.round(totalCost * 1e8) / 1e8,
+    },
+    byDay,
+    bySession,
+    calls: rows.map((r) => ({
+      id: r.id,
+      createdAt: r.created_at,
+      sessionId: r.session_id,
+      sessionTitle: r.session_id ? titleMap[r.session_id] || null : null,
+      purpose: r.purpose,
+      provider: r.provider,
+      model: r.model,
+      promptTokens: r.prompt_tokens,
+      completionTokens: r.completion_tokens,
+      totalTokens: r.total_tokens,
+      estimatedCostUsd: r.estimated_cost_usd,
+      success: Boolean(r.success),
+      statusLabel: r.success ? "成功" : "失败",
+      errorMessage: r.error_message,
+      requestId: r.request_id,
+    })),
+  });
 }));
 
 router.get("/reports", asyncHandler(async (_req, res) => {

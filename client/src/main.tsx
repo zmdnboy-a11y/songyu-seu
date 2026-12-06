@@ -12,7 +12,7 @@ import Survey from "./pages/Survey";
 import Results, { ResultLetter } from "./pages/Results";
 import Profile from "./pages/Profile";
 import Feedback from "./pages/Feedback";
-import { OrgHome, OrgReports, OrgSessionDetail, OrgSessionForm } from "./pages/org/OrgPages";
+import { OrgHome, OrgRegistrations, OrgReports, OrgSessionDetail, OrgSessionForm, OrgUsage } from "./pages/org/OrgPages";
 
 function App() {
   return (
@@ -38,6 +38,8 @@ function App() {
           <Route path="org" element={<OrgHome />} />
           <Route path="org/new" element={<OrgSessionForm />} />
           <Route path="org/sessions/:id" element={<OrgSessionDetail />} />
+          <Route path="org/registrations" element={<OrgRegistrations />} />
+          <Route path="org/usage" element={<OrgUsage />} />
           <Route path="org/reports" element={<OrgReports />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -6,6 +6,7 @@ import cookieParser from "cookie-parser";
 import { config } from "./config.js";
 import { attachUser, publicConfigPayload, asyncHandler } from "./middleware.js";
 import { maybeAdvanceSessions } from "./scheduler.js";
+import { getDb } from "./db.js";
 import authRoutes from "./routes/auth.js";
 import meRoutes from "./routes/me.js";
 import surveyRoutes from "./routes/survey.js";
@@ -34,9 +35,20 @@ export function createApp() {
   app.use(cookieParser());
   app.use(attachUser);
 
-  app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, product: "松遇", version: "1.0.0", ...publicConfigPayload() });
-  });
+  app.get(
+    "/api/health",
+    asyncHandler(async (_req, res) => {
+      const db = await getDb();
+      res.json({
+        ok: true,
+        product: "松遇",
+        version: "1.0.0",
+        database: db.dialect,
+        persistent: db.dialect === "postgres",
+        ...publicConfigPayload(),
+      });
+    }),
+  );
 
   app.get(
     "/api/cron/advance",

@@ -222,15 +222,10 @@ function pairInsights(a, b) {
   };
 }
 
-/**
- * 贪心双向匹配：在通过硬过滤且分数不低于阈值的配对中，按分数从高到低锁定双方都仍空闲的一对。
- * 不保证人人都能匹上。
- */
-export function runMatching(participants, { threshold = DEFAULT_THRESHOLD } = {}) {
+/** Collect eligible pairs (hard filter + score >= threshold), sorted by score desc. */
+export function collectEligiblePairs(participants, { threshold = DEFAULT_THRESHOLD } = {}) {
   const people = participants.filter((p) => p && p.id != null);
-  const byId = new Map(people.map((p) => [p.id, p]));
   const pairs = [];
-
   for (let i = 0; i < people.length; i += 1) {
     for (let j = i + 1; j < people.length; j += 1) {
       const res = pairwiseScore(people[i], people[j]);
@@ -244,20 +239,26 @@ export function runMatching(participants, { threshold = DEFAULT_THRESHOLD } = {}
       });
     }
   }
-
   pairs.sort((x, y) => y.score - x.score || String(x.a).localeCompare(String(y.a)));
+  return { people, pairs };
+}
 
+/** Greedy lock from an ordered eligible-pair list. */
+export function lockPairsFromOrdered(orderedPairs, people) {
   const taken = new Set();
   const matched = [];
-  for (const p of pairs) {
+  for (const p of orderedPairs) {
     if (taken.has(p.a) || taken.has(p.b)) continue;
     taken.add(p.a);
     taken.add(p.b);
     matched.push(p);
   }
-
   const unmatched = people.filter((p) => !taken.has(p.id)).map((p) => p.id);
+  return { matched, unmatched, taken };
+}
 
+export function buildMatchLetters(people, matched, unmatched, threshold) {
+  const byId = new Map(people.map((p) => [p.id, p]));
   const letters = [];
   for (const p of matched) {
     const letter = buildLetter({
@@ -287,7 +288,6 @@ export function runMatching(participants, { threshold = DEFAULT_THRESHOLD } = {}
     const letter = buildLetter({ kind: "unmatched", self: person, eligibleCount, poolSize: people.length });
     letters.push({ userId: id, partnerId: null, pairKey: null, score: null, ...letter });
   }
-
   return {
     threshold,
     pairCount: matched.length,
@@ -298,8 +298,45 @@ export function runMatching(participants, { threshold = DEFAULT_THRESHOLD } = {}
   };
 }
 
+/**
+ * Reorder eligible pairs: put preferred (validated) pairs first, then remaining by score.
+ * preferred is [{a,b}, ...] with participant ids.
+ */
+export function reorderPairs(eligiblePairs, preferred = []) {
+  const keyOf = (a, b) => pairKey(a, b);
+  const map = new Map(eligiblePairs.map((p) => [keyOf(p.a, p.b), p]));
+  const used = new Set();
+  const ordered = [];
+  for (const pref of preferred) {
+    const k = keyOf(pref.a, pref.b);
+    const hit = map.get(k);
+    if (!hit || used.has(k)) continue;
+    ordered.push(hit);
+    used.add(k);
+  }
+  for (const p of eligiblePairs) {
+    const k = keyOf(p.a, p.b);
+    if (used.has(k)) continue;
+    ordered.push(p);
+  }
+  return ordered;
+}
+
+/**
+ * 贪心双向匹配：在通过硬过滤且分数不低于阈值的配对中，按分数从高到低锁定双方都仍空闲的一对。
+ * 不保证人人都能匹上。
+ * preferredPairs（可选）：优先锁定的合格配对顺序，常用于 AI 辅助重排。
+ */
+export function runMatching(participants, { threshold = DEFAULT_THRESHOLD, preferredPairs = null } = {}) {
+  const { people, pairs } = collectEligiblePairs(participants, { threshold });
+  const ordered = preferredPairs ? reorderPairs(pairs, preferredPairs) : pairs;
+  const { matched, unmatched } = lockPairsFromOrdered(ordered, people);
+  return buildMatchLetters(people, matched, unmatched, threshold);
+}
+
 export function pairKey(a, b) {
   return [a, b].map(Number).sort((x, y) => x - y).join("-");
 }
 
 export { pairInsights, overlapList };
+

@@ -76,6 +76,17 @@ npm run dev      # 开发模式：API :8787 + Vite :5173（Vite 会代理 /api�
 
 首期不做：站内聊天、好友、灵魂画像、广场、Agent 红娘、跨校。
 
+## 组织者后台扩展
+
+页脚「登录」右侧有低调入口「组织者」，指向 `/app/org`。未登录会先跳登录；非组织者看不到报名明细。
+
+后台可：
+- 查看场次与报名数据（筛选 / 搜索 / 问卷完成状态；不含联系方式与问卷答案）
+- 触发匹配并公示：默认**确定性匹配**；可选 **AI 辅助匹配**（需 `OPENAI_API_KEY`，失败自动回退）
+- 查看 AI 接口用量与估算费用（未配置密钥时为 0 / 空）
+
+
+
 ## 环境变量
 
 见 `.env.example`。要点：
@@ -123,6 +134,9 @@ npm run dev      # 开发模式：API :8787 + Vite :5173（Vite 会代理 /api�
 | `PUBLIC_URL` | 对外站点地址。影响邮件文案与 HTTPS Cookie。Vercel 上可省略，将使用平台提供的生产域名。 |
 | `DEMO_ORGANIZER_EMAIL` / `DEMO_ORGANIZER_PASSWORD` / `DEMO_USER_PASSWORD` | 种子演示账号。生产若要保留体验账号再配置。 |
 | `PORT` | 本地监听端口，默认 8787。 |
+| `OPENAI_API_KEY` | 可选。OpenAI 兼容接口密钥；不配则 AI 辅助匹配关闭。 |
+| `OPENAI_BASE_URL` | 可选。默认 `https://api.openai.com/v1`。 |
+| `OPENAI_MODEL` | 可选。默认 `gpt-4o-mini`。 |
 
 ## 部署到 Vercel
 
