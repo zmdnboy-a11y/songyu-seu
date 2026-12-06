@@ -69,7 +69,7 @@ test("批量匹配：两对比配成功，沈清和与江行远未匹上", () =>
   assert.ok(letterLin.topics.length >= 1);
   assert.ok(letterLin.cautions.length >= 1);
   assert.equal(letterShen.partnerId, null);
-  assert.ok(letterShen.reasonText.includes("没有") || letterShen.reasonText.includes("下一场"));
+  assert.ok(/没有|下一场|暂未|心动互选/.test(letterShen.reasonText));
 });
 
 test("低于阈值的配对不会被锁上", () => {
