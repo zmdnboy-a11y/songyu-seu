@@ -102,7 +102,7 @@ test("参与者可登录、看到完整问卷与历史结果信", async () => {
   rememberCookie("linshuying@seu.edu.cn", login.setCookie);
   const me = await api("/api/me", { email: "linshuying@seu.edu.cn" });
   assert.equal(me.data.survey.complete, true);
-  assert.equal(me.data.survey.total, 30);
+  assert.equal(me.data.survey.total, 12);
   const results = await api("/api/results", { email: "linshuying@seu.edu.cn" });
   assert.equal(results.status, 200);
   const hit = results.data.results.find((r) => r.status === "matched");

@@ -1,5 +1,6 @@
 import { getDb, nowIso } from "./db.js";
 import { runSessionMatch } from "./run-session.js";
+import { aiConfigured } from "./ai.js";
 
 let ticking = false;
 
@@ -18,7 +19,11 @@ export async function maybeAdvanceSessions() {
         summary.closed += 1;
       }
       if (s.status === "closed" && new Date(s.reveal_starts_at).getTime() <= nowMs) {
-        await runSessionMatch(s.id, { actorId: null, auto: true });
+        await runSessionMatch(s.id, {
+          actorId: null,
+          auto: true,
+          mode: aiConfigured() ? "ai_assisted" : "deterministic",
+        });
         summary.revealed += 1;
       }
     }

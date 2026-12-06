@@ -9,13 +9,20 @@ function a(value, important = false) {
   return { value, is_important: important };
 }
 
-/** 口令互补：林疏影 × 顾承川（九龙湖，硕士，留南京，认真恋爱） */
+/** 林疏影 × 顾承川（九龙湖，硕士，留南京，认真恋爱） */
 const LIN = {
   email: "linshuying@seu.edu.cn",
   nickname: "林疏影",
   major: "建筑学",
   grade: "硕士二年级",
   campus: "九龙湖",
+  campus_pref: "same_first",
+  avatar_url: "pine",
+  mbti: "INFJ",
+  height_cm: 166,
+  hometown: "江苏苏州",
+  bio: "平时在九龙湖和四牌楼画图看展，周末喜欢找家安静的咖啡馆看书或者傍晚绕湖散步。",
+  ideal_type: "希望遇到情绪稳定、真诚温柔、能聊得来也能一起安静待着的同学。",
   contact_type: "wechat",
   contact_value: "lin_shuying_demo",
   answers: {
@@ -58,6 +65,13 @@ const GU = {
   major: "土木工程",
   grade: "硕士二年级",
   campus: "九龙湖",
+  campus_pref: "same_first",
+  avatar_url: "navy",
+  mbti: "ENFJ",
+  height_cm: 181,
+  hometown: "江苏南京",
+  bio: "九龙湖常驻选手，业余喜欢街拍和手冲咖啡，性格温和靠谱，做攻略小能手。",
+  ideal_type: "喜欢有自己热爱的事物、真诚善良、周末愿意一起出门散步探店的女生。",
   contact_type: "wechat",
   contact_value: "gu_chengchuan_demo",
   answers: {
@@ -101,6 +115,13 @@ const CHEN = {
   major: "外国语",
   grade: "本科三年级",
   campus: "四牌楼",
+  campus_pref: "any",
+  avatar_url: "gold",
+  mbti: "ENFP",
+  height_cm: 164,
+  hometown: "浙江杭州",
+  bio: "四牌楼梧桐树爱好者，喜欢独立音乐演出、老电影和收集各种可爱小店。",
+  ideal_type: "幽默接得住梗、有好奇心、不爹味说教的有趣灵魂。",
   contact_type: "qq",
   contact_value: "20480001",
   answers: {
@@ -143,6 +164,13 @@ const ZHOU = {
   major: "电子科学",
   grade: "本科四年级",
   campus: "四牌楼",
+  campus_pref: "any",
+  avatar_url: "sage",
+  mbti: "INTP",
+  height_cm: 178,
+  hometown: "上海",
+  bio: "平时写代码听后摇，周末爱去电影资料馆或者组局打桌游，冷幽默体质。",
+  ideal_type: "活泼真诚、喜欢音乐或电影、相处起来轻松没有压力的同学。",
   contact_type: "wechat",
   contact_value: "zhouyuan_demo",
   answers: {
@@ -179,13 +207,20 @@ const ZHOU = {
   },
 };
 
-/** 沈清和：希望匹配女性，演示场内无合适对象 */
+/** 沈清和：第一轮未命中，自动进入公共心动互选池 */
 const SHEN = {
   email: "shenqinghe@seu.edu.cn",
   nickname: "沈清和",
   major: "生物医学",
   grade: "博士一年级",
   campus: "丁家桥",
+  campus_pref: "any",
+  avatar_url: "plum",
+  mbti: "ISFJ",
+  height_cm: 165,
+  hometown: "安徽合肥",
+  bio: "实验室之外喜欢养猫、画水彩和逛博物馆，慢热但很真诚。",
+  ideal_type: "温柔稳定、尊重彼此独立空间、能一起看展散步的人。",
   contact_type: "email",
   contact_value: "",
   answers: {
@@ -222,13 +257,20 @@ const SHEN = {
   },
 };
 
-/** 江行远：年龄范围 27–30，演示场内无符合年龄的对象 */
+/** 江行远：第一轮因年龄范围未命中，自动进入公共心动互选池 */
 const JIANG = {
   email: "jiangxingyuan@seu.edu.cn",
   nickname: "江行远",
   major: "仪器科学",
   grade: "已毕业（硕士）",
   campus: "九龙湖",
+  campus_pref: "any",
+  avatar_url: "clay",
+  mbti: "ENTJ",
+  height_cm: 183,
+  hometown: "山东青岛",
+  bio: "东大硕毕留宁工作，喜欢紫金山徒步、网球和自驾旅行。",
+  ideal_type: "自律开朗、热爱运动或户外探索的伙伴。",
   contact_type: "phone",
   contact_value: "13800000000",
   answers: {
@@ -286,6 +328,8 @@ function requireDemoPasswords() {
 }
 
 const CLEAR_SQL = [
+  "DELETE FROM pool_choices",
+  "DELETE FROM pool_entries",
   "DELETE FROM match_results",
   "DELETE FROM session_signups",
   "DELETE FROM sessions",
@@ -328,22 +372,43 @@ export async function seed(dbPath = config.databasePath, { reset = true } = {}) 
   for (const u of DEMO_USERS) {
     const info = await db
       .prepare(
-        `INSERT INTO users (email, password_hash, nickname, major, grade, campus, contact_type, contact_value, role, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'user', ?, ?)`,
+        `INSERT INTO users (
+          email, password_hash, nickname, major, grade, campus, campus_pref,
+          avatar_url, bio, ideal_type, mbti, height_cm, hometown,
+          contact_type, contact_value, role, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'user', ?, ?)`,
       )
-      .run(u.email, userPass, u.nickname, u.major, u.grade, u.campus, u.contact_type, u.contact_value, ts, ts);
+      .run(
+        u.email,
+        userPass,
+        u.nickname,
+        u.major,
+        u.grade,
+        u.campus,
+        u.campus_pref || "any",
+        u.avatar_url || "",
+        u.bio || "",
+        u.ideal_type || "",
+        u.mbti || "",
+        u.height_cm || null,
+        u.hometown || "",
+        u.contact_type,
+        u.contact_value,
+        ts,
+        ts,
+      );
     ids[u.nickname] = Number(info.lastInsertRowid);
     await insertAnswers(db, ids[u.nickname], u.answers);
   }
 
   await db.prepare(`INSERT INTO announcements (title, body, created_by, created_at) VALUES (?, ?, ?, ?)`).run(
-    "欢迎来到松遇 1.0",
-    "这是东南大学校园匹配的第一版。填完 30 道问卷后，可以报名某一场；截止后由组织者统一揭晓结果信。不保证每场都能遇到合适的人。松遇由学生团队运营，并非东南大学官方项目，也不使用校标。若决定见面，请选择公共场所，并把行程告诉信任的朋友。",
+    "欢迎来到松遇 2.0 · 一周CP与心动互选升级版",
+    "一次完善个人主页与 12 道核心问卷，以后每期活动即可一键报名！第一轮由 AI 结合主页与问卷全局最优匹配；若第一轮未配上或任一方选择「不太合适」，将自动进入本场「公共心动互选池」，点击头像查看主页、双向心动立即解锁微信号！",
     organizerId,
     ts,
   );
 
-  // 已揭晓的试运行场
+  // 已揭晓且已完成双向确认的历史试运行场
   const pastOpen = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
   const pastClose = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
   const pastReveal = new Date(Date.now() - 7 * 24 * 3600 * 1000 + 6 * 3600 * 1000).toISOString();
@@ -354,7 +419,7 @@ export async function seed(dbPath = config.databasePath, { reset = true } = {}) 
     )
     .run(
       "松遇 · 试运行场",
-      "用于演示结果信的历史场次。六位测试参与者均已报名，其中两对比配成功，两位因条件或意向未能匹配。",
+      "历史演示场次：两对已完成第一轮确认解锁联系方式，未配对者自动进入本场公共心动互选池。",
       pastOpen,
       pastClose,
       pastReveal,
@@ -367,7 +432,7 @@ export async function seed(dbPath = config.databasePath, { reset = true } = {}) 
   const join = db.prepare(`INSERT INTO session_signups (session_id, user_id, joined_at) VALUES (?, ?, ?)`);
   for (const name of Object.keys(ids)) await join.run(trialId, ids[name], pastOpen);
 
-  // 当前可报名的演示场（同样预置报名，方便组织者立即触发；新注册用户也可加入）
+  // 当前开放报名的活动场次
   const openAt = new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString();
   const closeAt = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
   const revealAt = new Date(Date.now() + 7 * 24 * 3600 * 1000 + 6 * 3600 * 1000).toISOString();
@@ -377,8 +442,8 @@ export async function seed(dbPath = config.databasePath, { reset = true } = {}) 
        VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,
     )
     .run(
-      "松遇 · 第一场冬季小聚",
-      "当前开放报名的演示场次。测试参与者已报名；你也可以用新账号填完问卷后加入。组织者可在截止前手动揭晓，或等到揭晓时间自动运算。不保证每人都有配对。",
+      "东南集市 · 第一期线上心动一周CP",
+      "完善一次个人主页与 12 题核心问卷即可一键报名！第一轮 AI 匹配发布后可双向确认；未匹配或选择「不太合适」的同学自动进入公共心动互选池。",
       openAt,
       closeAt,
       revealAt,
@@ -390,8 +455,8 @@ export async function seed(dbPath = config.databasePath, { reset = true } = {}) 
   const liveId = Number(live.lastInsertRowid);
   for (const name of Object.keys(ids)) await join.run(liveId, ids[name], openAt);
 
-  // 跑历史场匹配（会把状态改为 published）
-  await runSessionMatch(trialId, { actorId: organizerId, auto: false });
+  // 跑历史试运行场匹配（autoConfirm=true 代表历史场双方已完成确认）
+  await runSessionMatch(trialId, { actorId: organizerId, auto: false, autoConfirm: true });
 
   return { organizerId, trialId, liveId, ids };
 }

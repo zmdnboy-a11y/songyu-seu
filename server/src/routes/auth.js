@@ -4,7 +4,16 @@ import { getDb, nowIso } from "../db.js";
 import { hashPassword, verifyPassword, hashCode, randomCode, signToken } from "../crypto.js";
 import { sendCodeEmail } from "../mail.js";
 import { setAuthCookie, clearAuthCookie, publicConfigPayload, asyncHandler } from "../middleware.js";
-import { GRADE_OPTIONS, CAMPUS_OPTIONS, CONTACT_TYPES, passwordValid, isAllowedEmail } from "../../../shared/constants.js";
+import { parseJsonSafe, sanitizeAvatar, sanitizePhotos } from "../helpers.js";
+import { emitMetric } from "../metrics.js";
+import {
+  GRADE_OPTIONS,
+  CAMPUS_OPTIONS,
+  CAMPUS_PREF_OPTIONS,
+  CONTACT_TYPES,
+  passwordValid,
+  isAllowedEmail,
+} from "../../../shared/constants.js";
 
 const router = Router();
 const PURPOSES = new Set(["register", "reset", "password", "delete"]);
@@ -97,6 +106,18 @@ router.post("/register", asyncHandler(async (req, res) => {
   const major = String(req.body?.major || "").trim();
   const grade = String(req.body?.grade || "").trim();
   const campus = String(req.body?.campus || "").trim();
+  const campusPref = String(req.body?.campusPref || "any").trim();
+  const avatarUrl = sanitizeAvatar(req.body?.avatarUrl);
+  const photos = sanitizePhotos(req.body?.photos);
+  const bio = String(req.body?.bio || "").trim().slice(0, 300);
+  const idealType = String(req.body?.idealType || "").trim().slice(0, 200);
+  const mbti = String(req.body?.mbti || "").trim().slice(0, 12);
+  const rawHeight = req.body?.heightCm;
+  const heightCm =
+    rawHeight === "" || rawHeight == null ? null : Math.max(140, Math.min(220, Math.round(Number(rawHeight) || 0))) || null;
+  const hometown = String(req.body?.hometown || "").trim().slice(0, 30);
+  const contactType = CONTACT_TYPES.some((c) => c.value === req.body?.contactType) ? req.body.contactType : "wechat";
+  const contactValue = String(req.body?.contactValue || "").trim().slice(0, 80);
   const agreed = Boolean(req.body?.agreed);
 
   if (!agreed) return res.status(400).json({ error: "请先阅读并同意用户协议与隐私声明" });
@@ -106,6 +127,7 @@ router.post("/register", asyncHandler(async (req, res) => {
   if (!major || major.length < 1 || major.length > 20) return res.status(400).json({ error: "专业介绍须为 1–20 字" });
   if (!GRADE_OPTIONS.includes(grade)) return res.status(400).json({ error: "请选择年级" });
   if (!CAMPUS_OPTIONS.includes(campus)) return res.status(400).json({ error: "请选择校区" });
+  const validPref = CAMPUS_PREF_OPTIONS.some((o) => o.value === campusPref) ? campusPref : "any";
 
   const check = await consumeCode(email, "register", code);
   if (!check.ok) return res.status(400).json({ error: check.error });
@@ -119,18 +141,56 @@ router.post("/register", asyncHandler(async (req, res) => {
   let userId;
   if (existed && existed.deleted_at) {
     await db.prepare(
-      `UPDATE users SET password_hash=?, nickname=?, major=?, grade=?, campus=?, contact_type='email', contact_value='', role='user', is_banned=0, deleted_at=NULL, updated_at=? WHERE id=?`,
-    ).run(hash, nickname, major, grade, campus, ts, existed.id);
+      `UPDATE users SET password_hash=?, nickname=?, major=?, grade=?, campus=?, campus_pref=?, avatar_url=?, photos_json=?, bio=?, ideal_type=?, mbti=?, height_cm=?, hometown=?, contact_type=?, contact_value=?, role='user', is_banned=0, deleted_at=NULL, updated_at=? WHERE id=?`,
+    ).run(
+      hash,
+      nickname,
+      major,
+      grade,
+      campus,
+      validPref,
+      avatarUrl,
+      JSON.stringify(photos),
+      bio,
+      idealType,
+      mbti,
+      heightCm,
+      hometown,
+      contactType,
+      contactValue,
+      ts,
+      existed.id,
+    );
     userId = existed.id;
   } else {
     const info = await db
       .prepare(
-        `INSERT INTO users (email, password_hash, nickname, major, grade, campus, contact_type, contact_value, role, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'email', '', 'user', ?, ?)`,
+        `INSERT INTO users (email, password_hash, nickname, major, grade, campus, campus_pref, avatar_url, photos_json, bio, ideal_type, mbti, height_cm, hometown, contact_type, contact_value, role, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'user', ?, ?)`,
       )
-      .run(email, hash, nickname, major, grade, campus, ts, ts);
+      .run(
+        email,
+        hash,
+        nickname,
+        major,
+        grade,
+        campus,
+        validPref,
+        avatarUrl,
+        JSON.stringify(photos),
+        bio,
+        idealType,
+        mbti,
+        heightCm,
+        hometown,
+        contactType,
+        contactValue,
+        ts,
+        ts,
+      );
     userId = Number(info.lastInsertRowid);
   }
+  emitMetric("songyu.users.registered", 1, { campus });
   const token = signToken({ uid: userId }, config.jwtSecret);
   setAuthCookie(res, token);
   res.json({ ok: true, token, user: await publicUser(userId) });
@@ -179,11 +239,22 @@ export async function publicUser(id) {
   const db = await getDb();
   const u = await db
     .prepare(
-      `SELECT id, email, nickname, major, grade, campus, contact_type, contact_value, role, created_at, updated_at FROM users WHERE id = ?`,
+      `SELECT id, email, nickname, major, grade, campus, campus_pref, avatar_url, photos_json, bio, ideal_type, mbti, height_cm, hometown, contact_type, contact_value, role, created_at, updated_at FROM users WHERE id = ?`,
     )
     .get(id);
   if (!u) return null;
-  return u;
+  const photos = parseJsonSafe(u.photos_json, []);
+  return {
+    ...u,
+    campusPref: u.campus_pref || "any",
+    avatarUrl: u.avatar_url || "",
+    photos: Array.isArray(photos) ? photos : [],
+    bio: u.bio || "",
+    idealType: u.ideal_type || "",
+    mbti: u.mbti || "",
+    heightCm: u.height_cm || null,
+    hometown: u.hometown || "",
+  };
 }
 
 export default router;

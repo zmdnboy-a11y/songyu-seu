@@ -10,6 +10,7 @@ import { DevInbox, Forgot, Login, Register } from "./pages/AuthPages";
 import Dashboard from "./pages/Dashboard";
 import Survey from "./pages/Survey";
 import Results, { ResultLetter } from "./pages/Results";
+import Pool from "./pages/Pool";
 import Profile from "./pages/Profile";
 import Feedback from "./pages/Feedback";
 import { OrgHome, OrgRegistrations, OrgReports, OrgSessionDetail, OrgSessionForm, OrgUsage } from "./pages/org/OrgPages";
@@ -30,6 +31,7 @@ function App() {
         </Route>
         <Route path="/app" element={<AppLayout />}>
           <Route index element={<Dashboard />} />
+          <Route path="pool" element={<Pool />} />
           <Route path="survey" element={<Survey />} />
           <Route path="results" element={<Results />} />
           <Route path="results/:sessionId" element={<ResultLetter />} />

@@ -1,7 +1,8 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Home, Mail, ScrollText, UserRound, Shield, LogOut, MessageSquareWarning } from "lucide-react";
+import { Home, Mail, ScrollText, UserRound, Shield, LogOut, MessageSquareWarning, Sparkles } from "lucide-react";
 import { Logo } from "./Logo";
 import { DevBanner, Disclaimer, Modal } from "./Ui";
+import { UserAvatar } from "./ProfileCard";
 import { useAuth } from "../lib/auth";
 import { useState } from "react";
 
@@ -42,7 +43,7 @@ export function PublicLayout() {
               组织者
             </Link>
           </div>
-          <p className="text-xs text-[#9aa0b8]">© {new Date().getFullYear()} 松遇 · 学生团队</p>
+          <p className="text-xs text-[#9aa0b8]">© {new Date().getFullYear()} 松遇 2.0 · 东南大学学生团队</p>
         </div>
       </footer>
     </div>
@@ -50,10 +51,11 @@ export function PublicLayout() {
 }
 
 const nav = [
-  { to: "/app", label: "首页", icon: Home, end: true },
-  { to: "/app/survey", label: "问卷", icon: ScrollText },
-  { to: "/app/results", label: "结果信", icon: Mail },
-  { to: "/app/profile", label: "资料", icon: UserRound },
+  { to: "/app", label: "活动首页", icon: Home, end: true },
+  { to: "/app/pool", label: "心动互选", icon: Sparkles, end: false },
+  { to: "/app/results", label: "结果信", icon: Mail, end: false },
+  { to: "/app/survey", label: "12题问卷", icon: ScrollText, end: false },
+  { to: "/app/profile", label: "我的主页", icon: UserRound, end: false },
 ];
 
 export function AppLayout() {
@@ -100,22 +102,28 @@ export function AppLayout() {
               </NavLink>
             ))}
           </nav>
-          <button className="mt-4 flex items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm text-stone hover:bg-white/60" onClick={() => setOutOpen(true)}>
+          <button
+            className="mt-4 flex items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm text-stone hover:bg-white/60"
+            onClick={() => setOutOpen(true)}
+          >
             <LogOut size={18} />
             退出登录
           </button>
-          <div className="mt-3 flex items-center gap-3 rounded-2xl bg-white/70 px-3 py-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-pine text-sm text-white">{user.nickname.slice(0, 1)}</div>
+          <Link to="/app/profile" className="mt-3 flex items-center gap-3 rounded-2xl bg-white/70 px-3 py-2 hover:bg-white">
+            <UserAvatar avatarUrl={user.avatarUrl} nickname={user.nickname} size="sm" />
             <div className="min-w-0">
               <div className="truncate text-sm font-medium">{user.nickname}</div>
               <div className="truncate text-xs text-stone">{user.role === "organizer" ? "组织者" : user.campus}</div>
             </div>
-          </div>
+          </Link>
         </aside>
         <div className="min-w-0 flex-1">
           <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line/70 bg-[#F6F3EC]/90 px-4 py-3 backdrop-blur md:hidden">
             <Logo size="sm" />
-            <span className="text-sm text-stone">{user.nickname}</span>
+            <Link to="/app/profile" className="flex items-center gap-2 text-sm text-stone">
+              <UserAvatar avatarUrl={user.avatarUrl} nickname={user.nickname} size="sm" />
+              <span>{user.nickname}</span>
+            </Link>
           </header>
           <main className="px-4 py-6 md:px-10 md:py-10">
             <Outlet />
@@ -127,7 +135,7 @@ export function AppLayout() {
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-[#F6F3EC]/95 backdrop-blur md:hidden">
         <div className="grid grid-cols-5 text-xs">
-          {items.slice(0, 5).map((item) => (
+          {nav.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -164,7 +172,7 @@ export function AppLayout() {
           </>
         }
       >
-        <p>退出后需要重新用学校邮箱登录。未保存的问卷请先保存。</p>
+        <p>退出后需要重新用学校邮箱登录。你的个人主页与已保存的问卷会长期保留，下次登录无需重填。</p>
       </Modal>
     </div>
   );

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { PenLine, Sparkles } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { Countdown, ErrorText, Modal, StatusPill } from "../components/Ui";
+import { Countdown, ErrorText, Field, Modal, StatusPill } from "../components/Ui";
+import { UserAvatar } from "../components/ProfileCard";
 import { formatShanghai } from "../lib/time";
 
 type Session = {
@@ -13,17 +15,21 @@ type Session = {
   revealStartsAt: string;
   status: string;
   signupCount: number;
+  poolCount?: number;
   joined: boolean;
+  avoidNote?: string;
+  inPool?: boolean;
   maxParticipants?: number | null;
 };
 
 export default function Dashboard() {
-  const { user, survey, refresh } = useAuth();
+  const { user, survey } = useAuth();
   const [sessions, setSessions] = useState<Session[]>([]);
   const [announcements, setAnnouncements] = useState<{ id: number; title: string; body: string }[]>([]);
   const [notice, setNotice] = useState(false);
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState<Session | null>(null);
+  const [avoidNote, setAvoidNote] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
@@ -46,9 +52,13 @@ export default function Dashboard() {
     setBusy(true);
     setError("");
     try {
-      await api(`/api/sessions/${session.id}/${join ? "join" : "leave"}`, { method: "POST" });
+      await api(`/api/sessions/${session.id}/${join ? "join" : "leave"}`, {
+        method: "POST",
+        body: join ? JSON.stringify({ avoidNote }) : undefined,
+      });
       await load();
       setConfirm(null);
+      setAvoidNote("");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "操作失败");
     } finally {
@@ -56,62 +66,126 @@ export default function Dashboard() {
     }
   };
 
+  const hasRichProfile = Boolean(user?.bio?.trim() || (user?.photos && user.photos.length > 0) || user?.contact_value?.trim());
+
   return (
     <div className="space-y-8">
-      <div>
-        <div className="eyebrow">HOME</div>
-        <h1 className="serif mt-1 text-4xl">你好，{user?.nickname}</h1>
-        <p className="mt-2 text-stone">填完问卷，再决定要不要参加下一场。结果只对你本人可见。</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <UserAvatar avatarUrl={user?.avatarUrl} nickname={user?.nickname} size="lg" />
+          <div>
+            <div className="eyebrow">SONGYU 2.0 · CAMPUS MATCH</div>
+            <h1 className="serif mt-1 text-3xl sm:text-4xl">你好，{user?.nickname}</h1>
+            <p className="mt-1 text-sm text-stone">
+              个人主页与问卷长期保留，每期新活动只需一键报名；支持第一轮双向确认与公共心动互选池。
+            </p>
+          </div>
+        </div>
+        <Link to="/app/profile" className="btn btn-ghost py-2 text-xs">
+          <PenLine size={15} />
+          编辑我的展示主页
+        </Link>
       </div>
 
       {current && (current.status === "open" || current.status === "closed") ? (
-        <Countdown to={current.status === "open" ? current.signupClosesAt : current.revealStartsAt} label={current.status === "open" ? "SIGNUP CLOSES" : "REVEAL"} />
+        <Countdown
+          to={current.status === "open" ? current.signupClosesAt : current.revealStartsAt}
+          label={current.status === "open" ? "距离本期报名截止" : "距离第一轮匹配揭晓"}
+        />
       ) : null}
 
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="card p-5">
-          <div className="eyebrow">问卷</div>
-          <h2 className="mt-2 serif text-2xl">{survey?.complete ? "已经填完" : `已完成 ${survey?.completed ?? 0} / ${survey?.total ?? 30}`}</h2>
-          <p className="mt-2 text-sm text-stone">{survey?.complete ? "如想法有变，仍可回去修改。" : "完成全部 30 题后才能报名。"}</p>
-          <Link to="/app/survey" className="btn btn-primary mt-4">
-            {survey?.complete ? "查看或修改" : "继续填写"}
-          </Link>
+        {/* 卡片1：个人主页与12题问卷状态 */}
+        <div className="card p-5 flex flex-col justify-between">
+          <div>
+            <div className="eyebrow">STEP 1 · 建档复用</div>
+            <h2 className="mt-2 serif text-2xl">
+              {survey?.complete ? "档案与问卷已就绪" : `问卷已完成 ${survey?.completed ?? 0} / ${survey?.total ?? 12}`}
+            </h2>
+            <p className="mt-2 text-sm text-stone">
+              {survey?.complete
+                ? hasRichProfile
+                  ? "你的个人主页与 12 题问卷均已完善，随时可一键报名任何场次。"
+                  : "问卷已完成！建议在「我的主页」补充几句自我介绍、照片与微信号，提升互选成功率。"
+                : "完成 12 道核心问卷（约 2 分钟）后即可一键报名参加活动。"}
+            </p>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link to={survey?.complete ? "/app/profile" : "/app/survey"} className="btn btn-primary text-sm">
+              {survey?.complete ? (hasRichProfile ? "修改个人主页" : "补充主页与微信") : "去完成 12 题问卷"}
+            </Link>
+            {survey?.complete ? (
+              <Link to="/app/survey" className="btn btn-ghost text-sm">
+                改问卷
+              </Link>
+            ) : null}
+          </div>
         </div>
-        <div className="card p-5">
-          <div className="eyebrow">本场</div>
+
+        {/* 卡片2：本期活动一键报名 */}
+        <div className="card p-5 flex flex-col justify-between">
           {current ? (
             <>
-              <h2 className="mt-2 serif text-2xl">{current.title}</h2>
-              <p className="mt-2 text-sm text-stone">
-                {current.status === "open" ? "报名中" : current.status === "closed" ? "已截止，待揭晓" : current.status === "published" ? "已揭晓" : current.status}
-                · 已有 {current.signupCount} 人报名
-              </p>
-              <p className="mt-1 text-xs text-stone">截止 {formatShanghai(current.signupClosesAt)}</p>
-              {current.status === "open" ? (
-                <button
-                  className={`btn mt-4 ${current.joined ? "btn-ghost" : "btn-primary"}`}
-                  onClick={() => (current.joined ? act(current, false) : setConfirm(current))}
-                >
-                  {current.joined ? "退出本场" : "参加本场"}
-                </button>
-              ) : current.status === "published" ? (
-                <Link to={`/app/results/${current.id}`} className="btn btn-primary mt-4">
-                  查看结果信
-                </Link>
-              ) : (
-                <StatusPill kind="wait">等待揭晓</StatusPill>
-              )}
+              <div>
+                <div className="eyebrow">STEP 2 · 本期活动</div>
+                <h2 className="mt-2 serif text-2xl">{current.title}</h2>
+                <p className="mt-2 text-sm text-stone">
+                  {current.status === "open"
+                    ? "火热报名中"
+                    : current.status === "closed"
+                      ? "报名已截止，等待揭晓"
+                      : current.status === "published"
+                        ? "第一轮已发布 · 互选进行中"
+                        : current.status}
+                  · 已报名 {current.signupCount} 人
+                </p>
+                <p className="mt-1 text-xs text-stone">截止 {formatShanghai(current.signupClosesAt)}</p>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {current.status === "open" ? (
+                  <button
+                    className={`btn ${current.joined ? "btn-ghost" : "btn-primary"}`}
+                    onClick={() => {
+                      if (current.joined) act(current, false);
+                      else {
+                        setAvoidNote(current.avoidNote || "");
+                        setConfirm(current);
+                      }
+                    }}
+                  >
+                    {current.joined ? "已报名（点击可退出）" : "一键报名本场"}
+                  </button>
+                ) : current.status === "published" ? (
+                  <>
+                    <Link to={`/app/results/${current.id}`} className="btn btn-primary text-sm">
+                      第一轮结果确认
+                    </Link>
+                    <Link to={`/app/pool?sessionId=${current.id}`} className="btn btn-ghost text-sm">
+                      心动互选池
+                    </Link>
+                  </>
+                ) : (
+                  <StatusPill kind="wait">等待第一轮揭晓</StatusPill>
+                )}
+              </div>
             </>
           ) : (
             <p className="mt-2 text-stone">暂时没有开放的场次。</p>
           )}
         </div>
-        <div className="card p-5">
-          <div className="eyebrow">安全</div>
-          <h2 className="mt-2 serif text-2xl">见面请去公共场所</h2>
-          <p className="mt-2 text-sm text-stone">把行程告诉信任的朋友。不舒服可以结束，也可以举报。</p>
-          <Link to="/app/feedback" className="btn btn-ghost mt-4">
-            反馈或举报
+
+        {/* 卡片3：心动互选池快捷入口 */}
+        <div className="card p-5 flex flex-col justify-between">
+          <div>
+            <div className="eyebrow">STEP 3 · 心动互选池</div>
+            <h2 className="mt-2 serif text-2xl">两轮制不留遗憾</h2>
+            <p className="mt-2 text-sm text-stone">
+              第一轮匹配先看主页确认是否同意；若未配上或选择「不太合适」，自动进入公共互选池，点击头像看主页、双向心动秒解锁微信号！
+            </p>
+          </div>
+          <Link to="/app/pool" className="btn btn-ghost mt-4 text-sm">
+            <Sparkles size={16} />
+            进入心动互选池
           </Link>
         </div>
       </div>
@@ -119,33 +193,56 @@ export default function Dashboard() {
       <ErrorText>{error}</ErrorText>
 
       <section>
-        <h2 className="serif text-2xl">全部场次</h2>
+        <h2 className="serif text-2xl">全部活动场次</h2>
         <div className="mt-4 space-y-3">
           {sessions.map((s) => (
             <div key={s.id} className="card flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="font-medium">{s.title}</div>
-                <div className="mt-1 flex flex-wrap gap-2">
+                <div className="mt-1.5 flex flex-wrap gap-2">
                   <StatusPill kind={s.status === "open" ? "ok" : s.status === "published" ? "info" : s.status === "closed" ? "wait" : "no"}>
-                    {s.status === "open" ? "报名中" : s.status === "closed" ? "已截止，待揭晓" : s.status === "published" ? "已揭晓" : s.status}
+                    {s.status === "open"
+                      ? "报名中"
+                      : s.status === "closed"
+                        ? "已截止，待揭晓"
+                        : s.status === "published"
+                          ? "第一轮已发布 · 互选池开放"
+                          : s.status}
                   </StatusPill>
                   {s.joined ? <StatusPill kind="ok">已报名</StatusPill> : <StatusPill kind="info">未报名</StatusPill>}
+                  {s.status === "published" && s.poolCount ? (
+                    <StatusPill kind="wait">互选池 {s.poolCount} 人在线</StatusPill>
+                  ) : null}
                 </div>
                 <p className="mt-2 text-sm text-stone">{s.description}</p>
                 <p className="mt-1 text-xs text-stone">
-                  报名截止 {formatShanghai(s.signupClosesAt)} · 揭晓 {formatShanghai(s.revealStartsAt)}
+                  报名截止 {formatShanghai(s.signupClosesAt)} · 第一轮发布 {formatShanghai(s.revealStartsAt)}
                 </p>
               </div>
-              <div className="shrink-0">
+              <div className="flex shrink-0 flex-wrap gap-2">
                 {s.status === "open" && (
-                  <button className={`btn ${s.joined ? "btn-ghost" : "btn-primary"}`} onClick={() => (s.joined ? act(s, false) : setConfirm(s))}>
-                    {s.joined ? "退出" : "报名"}
+                  <button
+                    className={`btn ${s.joined ? "btn-ghost" : "btn-primary"}`}
+                    onClick={() => {
+                      if (s.joined) act(s, false);
+                      else {
+                        setAvoidNote(s.avoidNote || "");
+                        setConfirm(s);
+                      }
+                    }}
+                  >
+                    {s.joined ? "退出" : "一键报名"}
                   </button>
                 )}
-                {s.status === "published" && (
-                  <Link to={`/app/results/${s.id}`} className="btn btn-primary">
-                    拆信
-                  </Link>
+                {s.status === "published" && s.joined && (
+                  <>
+                    <Link to={`/app/results/${s.id}`} className="btn btn-primary">
+                      查看结果
+                    </Link>
+                    <Link to={`/app/pool?sessionId=${s.id}`} className="btn btn-ghost">
+                      互选池
+                    </Link>
+                  </>
                 )}
               </div>
             </div>
@@ -155,7 +252,7 @@ export default function Dashboard() {
 
       <Modal
         open={notice}
-        title={announcements[0]?.title || "欢迎来到松遇"}
+        title={announcements[0]?.title || "欢迎来到松遇 2.0"}
         eyebrow="NOTICE"
         onClose={() => {
           sessionStorage.setItem("songyu-notice-seen", "1");
@@ -173,27 +270,44 @@ export default function Dashboard() {
           </button>
         }
       >
-        <p className="whitespace-pre-wrap">{announcements[0]?.body || "请先完成问卷，再决定是否报名。本站非官方，免费开放。"}</p>
+        <p className="whitespace-pre-wrap">{announcements[0]?.body || "一次建档长期有效，欢迎参加本期活动。"}</p>
       </Modal>
 
       <Modal
         open={Boolean(confirm)}
-        title="确认参加这一场？"
-        eyebrow="SESSION"
+        title={`报名「${confirm?.title || ""}」`}
+        eyebrow="ONE-CLICK SIGNUP"
         onClose={() => setConfirm(null)}
         footer={
           <>
             <button className="btn btn-ghost" onClick={() => setConfirm(null)}>
               再看看
             </button>
-            <button className="btn btn-primary" disabled={busy} onClick={() => confirm && act(confirm, true)}>
-              确认报名
+            <button className="btn btn-primary" disabled={busy || !survey?.complete} onClick={() => confirm && act(confirm, true)}>
+              {busy ? "报名中…" : "确认一键报名"}
             </button>
           </>
         }
       >
-        <p>确认后，你会进入本场名单。在报名截止前，仍可以退出。匹配不保证成功；揭晓后结果只对你可见。</p>
-        {!survey?.complete ? <p className="text-clay">你的问卷尚未完成，可能无法报名。</p> : null}
+        <p className="text-sm">
+          系统将自动使用你在「我的主页」填写的实时资料与 12 题核心问卷参与 AI 匹配，无需重复上传个人信息。
+        </p>
+        <Field
+          label="本期熟人避嫌备注（选填）"
+          hint="例如输入「同专业」或某位认识同学的昵称（逗号分隔），AI 将在第一轮自动为你避开"
+        >
+          <input
+            placeholder="可留空，如：同专业, 某某"
+            maxLength={100}
+            value={avoidNote}
+            onChange={(e) => setAvoidNote(e.target.value)}
+          />
+        </Field>
+        {!survey?.complete ? (
+          <p className="text-clay text-sm">
+            你尚未完成 12 道核心问卷，请先 <Link to="/app/survey" className="underline">点此完成问卷</Link> 再报名。
+          </p>
+        ) : null}
       </Modal>
     </div>
   );

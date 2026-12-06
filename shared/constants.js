@@ -1,7 +1,8 @@
 /** 松遇共享常量 */
 
 export const PRODUCT_NAME = "松遇";
-export const TAGLINE = "东南大学校园匹配，免费，非官方，由学生团队运营。";
+export const PRODUCT_VERSION = "2.0.0";
+export const TAGLINE = "东南大学校园匹配 · 一周CP与心动互选，免费，非官方，由学生团队运营。";
 export const UNOFFICIAL_DISCLAIMER =
   "松遇是独立校园项目，由学生团队运营，并非东南大学官方网站或官方活动，也不使用东南大学校标。";
 
@@ -30,6 +31,30 @@ export const GRADE_OPTIONS = [
 
 export const CAMPUS_OPTIONS = ["九龙湖", "四牌楼", "丁家桥", "多个校区往返"];
 
+export const CAMPUS_PREF_OPTIONS = [
+  { value: "any", label: "跨校区均可，遇到合适的人最重要" },
+  { value: "same_first", label: "同校区优先，合适也愿意跨校区约饭" },
+  { value: "same_only", label: "仅限同校区，方便日常自习与见面" },
+];
+
+export const MBTI_OPTIONS = [
+  "",
+  "INFP", "INFJ", "INTP", "INTJ",
+  "ENFP", "ENFJ", "ENTP", "ENTJ",
+  "ISFP", "ISFJ", "ISTP", "ISTJ",
+  "ESFP", "ESFJ", "ESTP", "ESTJ",
+  "暂不确定",
+];
+
+export const AVATAR_PRESETS = [
+  "pine",
+  "gold",
+  "navy",
+  "clay",
+  "sage",
+  "plum",
+];
+
 export const CONTACT_TYPES = [
   { value: "wechat", label: "微信" },
   { value: "qq", label: "QQ" },
@@ -41,7 +66,7 @@ export const CONTACT_TYPES = [
 export const SESSION_STATUSES = {
   open: "报名中",
   closed: "已截止，待揭晓",
-  published: "已揭晓",
+  published: "第一轮已发布 · 心动互选进行中",
   cancelled: "已取消",
 };
 

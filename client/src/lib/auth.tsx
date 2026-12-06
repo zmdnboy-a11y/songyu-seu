@@ -8,6 +8,14 @@ export type User = {
   major: string;
   grade: string;
   campus: string;
+  campusPref?: string;
+  avatarUrl?: string;
+  photos?: string[];
+  bio?: string;
+  idealType?: string;
+  mbti?: string;
+  heightCm?: number | null;
+  hometown?: string;
   contact_type: string;
   contact_value: string;
   role: "user" | "organizer";

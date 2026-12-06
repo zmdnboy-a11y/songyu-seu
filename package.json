@@ -1,8 +1,8 @@
 {
   "name": "songyu",
   "private": true,
-  "version": "1.0.0",
-  "description": "松遇 — 东南大学校园匹配 1.0",
+  "version": "2.0.0",
+  "description": "松遇 2.0 — 东南大学校园匹配与心动互选平台",
   "type": "module",
   "scripts": {
     "install:all": "npm install && npm install --prefix server && npm install --prefix client",
@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",
+    "@vercel/functions": "^3.9.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",

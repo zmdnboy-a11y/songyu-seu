@@ -9,7 +9,15 @@ CREATE TABLE IF NOT EXISTS users (
   major TEXT NOT NULL DEFAULT '',
   grade TEXT NOT NULL DEFAULT '不方便透露',
   campus TEXT NOT NULL DEFAULT '九龙湖',
-  contact_type TEXT NOT NULL DEFAULT 'email',
+  campus_pref TEXT NOT NULL DEFAULT 'any',
+  avatar_url TEXT NOT NULL DEFAULT '',
+  photos_json TEXT NOT NULL DEFAULT '[]',
+  bio TEXT NOT NULL DEFAULT '',
+  ideal_type TEXT NOT NULL DEFAULT '',
+  mbti TEXT NOT NULL DEFAULT '',
+  height_cm INTEGER,
+  hometown TEXT NOT NULL DEFAULT '',
+  contact_type TEXT NOT NULL DEFAULT 'wechat',
   contact_value TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'organizer')),
   is_banned INTEGER NOT NULL DEFAULT 0,
@@ -62,6 +70,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS session_signups (
   session_id INTEGER NOT NULL,
   user_id INTEGER NOT NULL,
+  avoid_note TEXT NOT NULL DEFAULT '',
   joined_at TEXT NOT NULL,
   left_at TEXT,
   PRIMARY KEY (session_id, user_id),
@@ -79,12 +88,45 @@ CREATE TABLE IF NOT EXISTS match_results (
   reason_text TEXT NOT NULL DEFAULT '',
   topics_json TEXT NOT NULL DEFAULT '[]',
   cautions_json TEXT NOT NULL DEFAULT '[]',
+  my_decision TEXT NOT NULL DEFAULT 'accepted',
+  pair_status TEXT NOT NULL DEFAULT 'confirmed',
+  decided_at TEXT,
   published_at TEXT NOT NULL,
   UNIQUE (session_id, user_id),
   FOREIGN KEY (session_id) REFERENCES sessions(id),
   FOREIGN KEY (user_id) REFERENCES users(id),
   FOREIGN KEY (partner_id) REFERENCES users(id)
 );
+
+CREATE TABLE IF NOT EXISTS pool_entries (
+  session_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  source TEXT NOT NULL DEFAULT 'unmatched',
+  entered_at TEXT NOT NULL,
+  matched_partner_id INTEGER,
+  matched_at TEXT,
+  PRIMARY KEY (session_id, user_id),
+  FOREIGN KEY (session_id) REFERENCES sessions(id),
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_pool_entries_session ON pool_entries (session_id);
+
+CREATE TABLE IF NOT EXISTS pool_choices (
+  session_id INTEGER NOT NULL,
+  from_user_id INTEGER NOT NULL,
+  to_user_id INTEGER NOT NULL,
+  action TEXT NOT NULL,
+  greeting TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (session_id, from_user_id, to_user_id),
+  FOREIGN KEY (session_id) REFERENCES sessions(id),
+  FOREIGN KEY (from_user_id) REFERENCES users(id),
+  FOREIGN KEY (to_user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_pool_choices_to ON pool_choices (session_id, to_user_id, action);
 
 CREATE TABLE IF NOT EXISTS reports (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

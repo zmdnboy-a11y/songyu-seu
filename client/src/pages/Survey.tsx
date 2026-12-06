@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ErrorText } from "../components/Ui";
@@ -35,7 +36,7 @@ export default function Survey() {
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
   const [completed, setCompleted] = useState(0);
-  const [total, setTotal] = useState(30);
+  const [total, setTotal] = useState(12);
 
   useEffect(() => {
     api<{ questions: Question[]; sections: Section[]; answers: Record<string, Rec>; completed: number; total: number }>("/api/survey").then((d) => {
@@ -56,7 +57,7 @@ export default function Survey() {
     setAnswers((prev) => ({ ...prev, [id]: { value: prev[id]?.value ?? null, is_important: prev[id]?.is_important, ...patch } }));
   };
 
-  const save = async (submit = false, exitTo?: boolean) => {
+  const save = async (submit = false) => {
     setBusy(true);
     setError("");
     setInfo("");
@@ -67,7 +68,7 @@ export default function Survey() {
       setAnswers(r.answers);
       setFieldErrors({});
       await refresh();
-      setInfo(submit ? "问卷已完整提交，可以去报名场次了。" : "已保存，你可以随时回来继续。");
+      setInfo(submit ? "🎉 12 道核心问卷已完成！以后每期活动你都可以直接一键报名，无需重复填写。" : "已暂存，随时可以回来继续。");
       return true;
     } catch (err) {
       if (err instanceof ApiError) {
@@ -84,16 +85,18 @@ export default function Survey() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="eyebrow">QUESTIONNAIRE</div>
-      <h1 className="serif mt-1 text-4xl">深度问卷</h1>
-      <p className="mt-2 text-stone">共 30 道必答题。可以暂存后续填，也可以把对你特别重要的题标记出来。</p>
+      <div className="eyebrow">CONCISE MATCHING SURVEY</div>
+      <h1 className="serif mt-1 text-4xl">12 题核心匹配问卷</h1>
+      <p className="mt-2 text-stone">
+        只需约 2 分钟完成，一次填写长期复用。把你特别在意的题目点亮「设为重要」，AI 算法在计算契合度时会自动为你提高 1.8 倍权重。
+      </p>
       <div className="mt-5">
         <div className="mb-1 flex justify-between text-xs text-stone">
           <span>已完成 {completed} / {total}</span>
           <span>{pct}%</span>
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuenow={completed} aria-valuemax={total}>
-          <div className="h-full bg-pine" style={{ width: `${pct}%` }} />
+          <div className="h-full bg-pine transition-all" style={{ width: `${pct}%` }} />
         </div>
       </div>
 
@@ -101,7 +104,7 @@ export default function Survey() {
         {sections.map((s, i) => (
           <button
             key={s.id}
-            className={`rounded-full px-3 py-1 text-sm whitespace-nowrap ${i === step ? "bg-pine text-white" : "bg-white text-stone"}`}
+            className={`rounded-full px-3.5 py-1.5 text-sm whitespace-nowrap ${i === step ? "bg-pine text-white" : "bg-white text-stone"}`}
             onClick={() => setStep(i)}
           >
             {i + 1}. {s.title}
@@ -132,7 +135,7 @@ export default function Survey() {
                 type="button"
               >
                 {answers[q.id]?.is_important ? <Pin size={14} /> : <PinOff size={14} />}
-                {answers[q.id]?.is_important ? "重要" : "设为重要"}
+                {answers[q.id]?.is_important ? "重要加权" : "设为重要"}
               </button>
             </div>
             {q.hint ? <p className="mt-1 text-xs text-stone">{q.hint}</p> : null}
@@ -145,7 +148,16 @@ export default function Survey() {
       </div>
 
       <ErrorText>{error}</ErrorText>
-      {info ? <p className="mt-4 rounded-2xl bg-[#e7efe6] px-4 py-3 text-sm text-pine-deep">{info}</p> : null}
+      {info ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#e7efe6] px-4 py-3 text-sm text-pine-deep">
+          <span>{info}</span>
+          {completed >= total ? (
+            <Link to="/app" className="btn btn-primary py-1.5 px-4 text-xs">
+              去报名活动 →
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="mt-6 flex flex-wrap gap-3">
         {step > 0 && (

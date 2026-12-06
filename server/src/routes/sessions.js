@@ -3,6 +3,7 @@ import { getDb, nowIso } from "../db.js";
 import { requireAuth, asyncHandler } from "../middleware.js";
 import { surveyStatus, parseSignupFilters, serializeSession, hasActiveSignup, activeSignupCount } from "../helpers.js";
 import { maybeAdvanceSessions } from "../scheduler.js";
+import { emitMetric } from "../metrics.js";
 
 const router = Router();
 
@@ -26,6 +27,7 @@ router.get("/announcements", requireAuth, asyncHandler(async (_req, res) => {
 router.post("/:id/join", requireAuth, asyncHandler(async (req, res) => {
   await maybeAdvanceSessions();
   const id = Number(req.params.id);
+  const avoidNote = String(req.body?.avoidNote || "").trim().slice(0, 120);
   const db = await getDb();
   const session = await db.prepare(`SELECT * FROM sessions WHERE id = ?`).get(id);
   if (!session || session.status === "cancelled") return res.status(404).json({ error: "场次不存在" });
@@ -35,19 +37,31 @@ router.post("/:id/join", requireAuth, asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "本场报名已截止" });
   }
   const survey = await surveyStatus(req.user.id);
-  if (!survey.complete) return res.status(400).json({ error: "请先完成全部 30 道问卷，才能报名。" });
+  if (!survey.complete) {
+    return res.status(400).json({ error: `请先完成全部 ${survey.total} 道核心问卷，之后每次活动即可一键报名。` });
+  }
   const filterErr = parseSignupFilters(session, req.user);
   if (filterErr) return res.status(400).json({ error: filterErr });
   if (session.max_participants && (await activeSignupCount(id)) >= session.max_participants && !(await hasActiveSignup(id, req.user.id))) {
     return res.status(400).json({ error: "本场人数已满" });
   }
   const existing = await db.prepare(`SELECT * FROM session_signups WHERE session_id = ? AND user_id = ?`).get(id, req.user.id);
-  if (existing && !existing.left_at) return res.json({ ok: true, joined: true, message: "你已在报名名单中" });
-  if (existing) {
-    await db.prepare(`UPDATE session_signups SET left_at = NULL, joined_at = ? WHERE session_id = ? AND user_id = ?`).run(nowIso(), id, req.user.id);
-  } else {
-    await db.prepare(`INSERT INTO session_signups (session_id, user_id, joined_at) VALUES (?, ?, ?)`).run(id, req.user.id, nowIso());
+  if (existing && !existing.left_at) {
+    await db
+      .prepare(`UPDATE session_signups SET avoid_note = ? WHERE session_id = ? AND user_id = ?`)
+      .run(avoidNote, id, req.user.id);
+    return res.json({ ok: true, joined: true, message: "你已在报名名单中" });
   }
+  if (existing) {
+    await db
+      .prepare(`UPDATE session_signups SET left_at = NULL, avoid_note = ?, joined_at = ? WHERE session_id = ? AND user_id = ?`)
+      .run(avoidNote, nowIso(), id, req.user.id);
+  } else {
+    await db
+      .prepare(`INSERT INTO session_signups (session_id, user_id, avoid_note, joined_at) VALUES (?, ?, ?, ?)`)
+      .run(id, req.user.id, avoidNote, nowIso());
+  }
+  emitMetric("songyu.sessions.signup", 1, { outcome: "joined" });
   const updated = await db.prepare(`SELECT * FROM sessions WHERE id = ?`).get(id);
   res.json({ ok: true, joined: true, session: await serializeSession(updated, { userId: req.user.id }) });
 }));

@@ -25,6 +25,82 @@ function list(v, fallback) {
     .filter(Boolean);
 }
 
+const AI_PRESETS = {
+  deepseek: {
+    provider: "deepseek",
+    label: "DeepSeek",
+    baseUrl: "https://api.deepseek.com",
+    model: "deepseek-chat",
+  },
+  kimi: {
+    provider: "kimi",
+    label: "Kimi (Moonshot)",
+    baseUrl: "https://api.moonshot.cn/v1",
+    model: "moonshot-v1-32k",
+  },
+  doubao: {
+    provider: "doubao",
+    label: "豆包 (火山方舟)",
+    baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
+    model: "doubao-1-5-pro-32k-250115",
+  },
+  qwen: {
+    provider: "qwen",
+    label: "通义千问 (DashScope)",
+    baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    model: "qwen-plus",
+  },
+  openai: {
+    provider: "openai",
+    label: "OpenAI Compatible",
+    baseUrl: "https://api.openai.com/v1",
+    model: "gpt-4o-mini",
+  },
+};
+
+function resolveAiConfig() {
+  const explicitProvider = String(process.env.AI_PROVIDER || "").trim().toLowerCase();
+  const deepseekKey = process.env.DEEPSEEK_API_KEY || "";
+  const kimiKey = process.env.KIMI_API_KEY || process.env.MOONSHOT_API_KEY || "";
+  const doubaoKey = process.env.DOUBAO_API_KEY || process.env.ARK_API_KEY || "";
+  const qwenKey = process.env.DASHSCOPE_API_KEY || "";
+  const openaiKey = process.env.OPENAI_API_KEY || "";
+
+  let preset = AI_PRESETS.openai;
+  let apiKey = openaiKey;
+
+  if (explicitProvider && AI_PRESETS[explicitProvider]) {
+    preset = AI_PRESETS[explicitProvider];
+    apiKey = openaiKey || deepseekKey || kimiKey || doubaoKey || qwenKey;
+  } else if (deepseekKey) {
+    preset = AI_PRESETS.deepseek;
+    apiKey = deepseekKey;
+  } else if (kimiKey) {
+    preset = AI_PRESETS.kimi;
+    apiKey = kimiKey;
+  } else if (doubaoKey) {
+    preset = AI_PRESETS.doubao;
+    apiKey = doubaoKey;
+  } else if (qwenKey) {
+    preset = AI_PRESETS.qwen;
+    apiKey = qwenKey;
+  } else if (process.env.OPENAI_BASE_URL) {
+    const b = process.env.OPENAI_BASE_URL.toLowerCase();
+    if (b.includes("deepseek")) preset = AI_PRESETS.deepseek;
+    else if (b.includes("moonshot")) preset = AI_PRESETS.kimi;
+    else if (b.includes("volces")) preset = AI_PRESETS.doubao;
+    else if (b.includes("aliyuncs")) preset = AI_PRESETS.qwen;
+  }
+
+  return {
+    provider: preset.provider,
+    providerLabel: preset.label,
+    apiKey,
+    baseUrl: (process.env.OPENAI_BASE_URL || preset.baseUrl).replace(/\/$/, ""),
+    model: process.env.OPENAI_MODEL || preset.model,
+  };
+}
+
 const isVercel = Boolean(process.env.VERCEL);
 const port = Number(process.env.PORT || 8787);
 const databaseUrl = process.env.DATABASE_URL || "";
@@ -67,12 +143,7 @@ export const config = {
     organizerPassword: process.env.DEMO_ORGANIZER_PASSWORD || "",
     userPassword: process.env.DEMO_USER_PASSWORD || "",
   },
-  ai: {
-    // OpenAI-compatible Chat Completions. Never hardcode secrets.
-    apiKey: process.env.OPENAI_API_KEY || "",
-    baseUrl: (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, ""),
-    model: process.env.OPENAI_MODEL || "gpt-4o-mini",
-  },
+  ai: resolveAiConfig(),
   clientDist: path.join(ROOT, "client/dist"),
 };
 

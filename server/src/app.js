@@ -12,6 +12,7 @@ import meRoutes from "./routes/me.js";
 import surveyRoutes from "./routes/survey.js";
 import sessionRoutes from "./routes/sessions.js";
 import resultRoutes from "./routes/results.js";
+import poolRoutes from "./routes/pool.js";
 import orgRoutes from "./routes/org.js";
 import devRoutes from "./routes/dev.js";
 
@@ -31,7 +32,8 @@ export function createApp() {
       credentials: true,
     }),
   );
-  app.use(express.json({ limit: "1mb" }));
+  // 4MB JSON payload limit to support compressed client-side avatar & lifestyle photos
+  app.use(express.json({ limit: "4mb" }));
   app.use(cookieParser());
   app.use(attachUser);
 
@@ -42,7 +44,7 @@ export function createApp() {
       res.json({
         ok: true,
         product: "松遇",
-        version: "1.0.0",
+        version: "2.0.0",
         database: db.dialect,
         persistent: db.dialect === "postgres",
         ...publicConfigPayload(),
@@ -64,6 +66,7 @@ export function createApp() {
   app.use("/api/survey", surveyRoutes);
   app.use("/api/sessions", sessionRoutes);
   app.use("/api/results", resultRoutes);
+  app.use("/api/pool", poolRoutes);
   app.use("/api/org", orgRoutes);
   app.use("/api/dev", devRoutes);
 
